@@ -151,4 +151,15 @@ export async function e2e(ctx) {
   });
   await caso({ nivel: N, id: "E23", nombre: "Mis reservas sin sesión → 401", esperado: "RECHAZADA" }, async () =>
     r(await http("GET", "/v2/atracciones/reservations")));
+  const ayer = fechaEc(-1);
+  await caso({ nivel: N, id: "E24", nombre: "Reservar en la web un turno de ayer → 422 DATE_IN_PAST", esperado: "RECHAZADA" }, async () => {
+    const antes = (await http("GET", "/v2/atracciones/reservations", { token })).body.data?.length;
+    const res = await http("POST", `/v2/atracciones/${atr}/reservations`, { token, headers: idem(), body: { date: ayer, time: "14:00", ticket_count: 1, customer_name: "Ana Turista" } });
+    const despues = (await http("GET", "/v2/atracciones/reservations", { token })).body.data?.length;
+    return r(res, [[res.status === 422 && res.body.code === "DATE_IN_PAST", `HTTP ${res.status} ${res.body.code}`], [antes === despues, `se creó una reserva (${antes} → ${despues})`]]);
+  });
+  await caso({ nivel: N, id: "E25", nombre: "Reservar en la web una fecha pasada sin elegir turno → 422", esperado: "RECHAZADA" }, async () => {
+    const res = await http("POST", `/v2/atracciones/${atr}/reservations`, { token, headers: idem(), body: { date: "2020-01-01", ticket_count: 2, customer_name: "Ana Turista" } });
+    return r(res, [[res.status === 422 && res.body.code === "DATE_IN_PAST", `HTTP ${res.status} ${res.body.code}`]]);
+  });
 }

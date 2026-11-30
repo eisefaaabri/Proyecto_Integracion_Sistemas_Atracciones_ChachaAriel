@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -57,7 +58,13 @@ import {
   SinCupoError,
   VistaReserva,
 } from "./reservas-app.service";
-import { UUID_REGEX, toHora24 } from "./booking.utils";
+import {
+  UUID_REGEX,
+  horaActualEcuador,
+  hoyEcuador,
+  problem,
+  toHora24,
+} from "./booking.utils";
 
 const ESTADOS_RESERVABLES = [
   EstadoAtraccion.PUBLICADA,
@@ -324,6 +331,21 @@ export class AtraccionesService {
     dto: ReservationRequestDto,
   ): Promise<ReservationResponseDto> {
     const fecha = dto.date.slice(0, 10);
+    const hora = dto.time ? toHora24(dto.time) : null;
+    // Misma regla que la API v3: no se reserva un día ni un turno que ya comenzó (hora de Ecuador).
+    const hoy = hoyEcuador();
+    const ahora = horaActualEcuador();
+    if (fecha < hoy || (fecha === hoy && hora !== null && hora <= ahora)) {
+      throw problem(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        "DATE_IN_PAST",
+        "fecha-pasada",
+        "Fecha en el pasado",
+        hora
+          ? `El turno ${fecha} ${hora} ya comenzó o pasó.`
+          : `La fecha ${fecha} ya pasó.`,
+      );
+    }
     let atrUuid: string | null = null;
     try {
       const resultado = await this.dataSource.transaction(async (m) => {
@@ -360,9 +382,10 @@ export class AtraccionesService {
           fecha,
           m,
         );
-        const hora = dto.time ? toHora24(dto.time) : null;
         const libres = (t: (typeof turnos)[number]) =>
-          t.cerrada ? 0 : t.total - t.reservado;
+          t.cerrada || (fecha === hoy && t.hora <= ahora)
+            ? 0
+            : t.total - t.reservado;
         if (dto.time && !turnos.some((t) => t.hora === hora)) {
           throw new BadRequestException(
             `La atracción no tiene un turno a las ${dto.time}`,
