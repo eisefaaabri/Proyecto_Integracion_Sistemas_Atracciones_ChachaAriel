@@ -1,0 +1,29 @@
+# API Gateway local (Kong DB-less) delante del backend que corre en el host (puerto 3001).
+_format_version: "3.0"
+
+services:
+  - name: ecuatravel-api
+    url: http://host.docker.internal:3001
+    connect_timeout: 5000
+    read_timeout: 30000
+    routes:
+      - name: api
+        paths:
+          - /api
+        strip_path: false
+    plugins:
+      # Si el cliente no envía X-Correlation-Id, Kong lo genera; el backend lo reutiliza.
+      - name: correlation-id
+        config:
+          header_name: X-Correlation-Id
+          generator: uuid
+          echo_downstream: true
+      - name: rate-limiting
+        config:
+          minute: 120
+          policy: local
+          limit_by: ip
+      - name: request-size-limiting
+        config:
+          allowed_payload_size: 1
+          size_unit: megabytes

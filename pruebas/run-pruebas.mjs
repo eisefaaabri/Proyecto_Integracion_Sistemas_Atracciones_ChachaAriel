@@ -3,19 +3,21 @@
 // coeficiente Kappa de Cohen entre el resultado esperado y el observado.
 // No modifica el backend ni el frontend; usa una base de pruebas desechable.
 //
-// Uso:   node pruebas/run-pruebas.mjs [--solo=unitarias|integracion|e2e] [--conservar-bd]
-// Requiere: Docker Desktop con el PostgreSQL local (docker compose up -d).
+// Uso:   node pruebas/run-pruebas.mjs [--solo=unitarias|integracion|e2e] [--conservar-bd] [--sin-bus]
+// Requiere: Docker Desktop con el PostgreSQL local (docker compose up -d). Si además hay un
+// RabbitMQ local (docker compose --profile demo up -d), se prueba el bus de eventos.
 import fs from "node:fs";
 import path from "node:path";
 import { resultados, latencias, crearHttp } from "./lib/arnes.mjs";
 import { kappaCohen } from "./lib/kappa.mjs";
 import {
   ROOT, BD_PRUEBAS, compilarSiHaceFalta, crearBaseDePruebas, borrarBaseDePruebas,
-  arrancarBackend, arrancarBookingSimulado, sembrarPersonal,
+  arrancarBackend, arrancarBookingSimulado, sembrarPersonal, prepararRabbitLocal,
 } from "./lib/entorno.mjs";
 import { unitarias } from "./suites/unitarias.mjs";
 import { integracion } from "./suites/integracion.mjs";
 import { e2e } from "./suites/e2e.mjs";
+import { busEventos } from "./suites/bus-eventos.mjs";
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("=")).map(([k, v]) => [k, v ?? true]));
 const PUERTO = Number(args.puerto ?? 3099);
@@ -43,16 +45,19 @@ async function main() {
     console.log(`\n▶ Preparando entorno aislado (base ${BD_PRUEBAS}, backend :${PUERTO}, Booking simulado :${PUERTO_BOOKING})`);
     const dbUrl = await crearBaseDePruebas();
     const booking = await arrancarBookingSimulado(PUERTO_BOOKING);
-    const backend = await arrancarBackend({ databaseUrl: dbUrl, puerto: PUERTO, urlBookingCentral: booking.url, archivoLog: path.join(SALIDA, `backend-${sello}.log`) });
+    const rabbitmqUrl = args["sin-bus"] ? null : await prepararRabbitLocal();
+    console.log(rabbitmqUrl ? "  Bus de eventos: RabbitMQ local detectado, se prueba encendido." : "  Bus de eventos: apagado (sin RabbitMQ local).");
+    const backend = await arrancarBackend({ databaseUrl: dbUrl, puerto: PUERTO, urlBookingCentral: booking.url, archivoLog: path.join(SALIDA, `backend-${sello}.log`), rabbitmqUrl });
     const correos = await sembrarPersonal(dbUrl);
     entorno = { dbUrl, booking, backend };
-    const ctx = { http: crearHttp(backend.base), dbUrl, booking, lineas: backend.lineas, correos };
+    const ctx = { http: crearHttp(backend.base), dbUrl, booking, lineas: backend.lineas, correos, rabbitmqUrl };
     try {
       await integracion(ctx);
       if (corre("e2e")) {
         if (!ctx.atraccion?.id || !ctx.tokenGuia) console.log("\n  E2E omitidas: la integración no dejó lista la atracción o la sesión del guía.");
         else await e2e(ctx);
       }
+      if (rabbitmqUrl && corre("integracion")) await busEventos(ctx);
     } finally {
       backend.cerrar();
       booking.cerrar();

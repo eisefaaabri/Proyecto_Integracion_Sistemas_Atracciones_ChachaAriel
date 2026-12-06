@@ -6,6 +6,7 @@ import { DataSource } from "typeorm";
 import { Response } from "express";
 import { performance } from "perf_hooks";
 import { RabbitMqHealthService } from "./rabbitmq-health.service";
+import { OutboxRelayService } from "../event-bus/outbox-relay.service";
 
 const DB_TIMEOUT_MS = 3000;
 const LATENCIA_DEGRADADA_MS = 800;
@@ -22,6 +23,7 @@ export class HealthController {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly rabbit: RabbitMqHealthService,
+    private readonly relay: OutboxRelayService,
     config: ConfigService,
   ) {
     this.nodeId = config.get<string>("PARTNER_SERVICE_ID", "NODE_ATR_ARIEL");
@@ -55,6 +57,9 @@ export class HealthController {
     }
     const latencia = Math.round(performance.now() - inicio);
     const rabbit = await this.rabbit.estado();
+    const bus = conectada
+      ? await this.relay.estado()
+      : { ...this.relay.conexionActual(), pending_events: null };
     const status = !conectada
       ? "DOWN"
       : latencia > LATENCIA_DEGRADADA_MS || rabbit === "DOWN"
@@ -68,7 +73,7 @@ export class HealthController {
       service_id: this.nodeId,
       node_id: this.nodeId,
       node_code: this.nodeId,
-      version: "3.7.1",
+      version: "3.8.0",
       database_connected: conectada,
       rabbitmq_connected: rabbit === "UP",
       latency_ms: latencia,
@@ -80,6 +85,7 @@ export class HealthController {
         },
         rabbitmq: { status: rabbit },
       },
+      event_bus: bus,
       memory_usage_mb:
         Math.round((process.memoryUsage().rss / 1024 / 1024) * 10) / 10,
       uptime_seconds: Math.round(process.uptime()),

@@ -186,4 +186,8 @@ export class OutboxEvento {
 
   @Column({ type: "timestamptz", insert: false, update: false })
   evt_creado_en: Date;
+
+  // NULL = pendiente de publicar en el bus de eventos.
+  @Column({ type: "timestamptz", nullable: true, insert: false })
+  evt_publicado_en: Date | null;
 }

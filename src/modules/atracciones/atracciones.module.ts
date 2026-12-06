@@ -32,6 +32,7 @@ import { PaymentModule } from "../payment/payment.module";
 import { RefundModule } from "../refund/refund.module";
 import { InvoicingModule } from "../invoicing/invoicing.module";
 import { ClientesModule } from "../clientes/clientes.module";
+import { EventBusModule } from "../event-bus/event-bus.module";
 
 // Capa de aplicación de la tienda: expone la API v2/v3 y orquesta los servicios de dominio,
 // cada uno dueño de su esquema (ms_*).
@@ -51,6 +52,7 @@ import { ClientesModule } from "../clientes/clientes.module";
     RefundModule,
     InvoicingModule,
     ClientesModule,
+    EventBusModule,
   ],
   // Los controladores con rutas fijas van antes que AtraccionesController: su GET :id
   // (ParseUUIDPipe) capturaría /atracciones/categorias, /eventos y /health.

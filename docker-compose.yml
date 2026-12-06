@@ -13,5 +13,32 @@ services:
       - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
 
+  # Perfil "demo" (docker compose --profile demo up -d): bus de eventos y API Gateway locales.
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    container_name: ecuatravel_rabbitmq
+    profiles: ['demo']
+    ports:
+      - '5672:5672'
+      - '15672:15672'
+
+  kong:
+    image: kong:3.9
+    container_name: ecuatravel_kong
+    profiles: ['demo']
+    environment:
+      KONG_DATABASE: 'off'
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 127.0.0.1:8001
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+    volumes:
+      - ./infra/kong/kong.yml:/kong/kong.yml:ro
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    ports:
+      - '8000:8000'
+
 volumes:
   pgdata:

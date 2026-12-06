@@ -68,7 +68,7 @@ export function compilarSiHaceFalta() {
 }
 
 /** Arranca dist/main.js; sus logs estructurados se guardan para las pruebas de observabilidad. */
-export async function arrancarBackend({ databaseUrl, puerto, urlBookingCentral, archivoLog }) {
+export async function arrancarBackend({ databaseUrl, puerto, urlBookingCentral, archivoLog, rabbitmqUrl = null }) {
   const log = fs.createWriteStream(archivoLog);
   const lineas = [];
   const proceso = spawn(process.execPath, [path.join(ROOT, "dist", "main.js")], {
@@ -92,7 +92,8 @@ export async function arrancarBackend({ databaseUrl, puerto, urlBookingCentral, 
       BOOKING_GRPC_URL: "",
       BOOKING_HUB_GRPC_HOST: "",
       BOOKING_GRPC_SYNC_DIAS: "0",
-      RABBITMQ_URL: "",
+      RABBITMQ_URL: rabbitmqUrl ?? "",
+      EVENT_BUS_ENABLED: rabbitmqUrl ? "true" : "false",
       CORS_ORIGINS: "",
     },
   });
@@ -184,4 +185,34 @@ export async function consultar(databaseUrl, sql, params = []) {
   } finally {
     await db.end();
   }
+}
+
+/**
+ * RabbitMQ LOCAL para las pruebas del bus (docker compose --profile demo up -d).
+ * Devuelve su URL con las colas del bus vaciadas, o null si no hay broker local.
+ */
+export async function prepararRabbitLocal() {
+  const url = process.env.PRUEBAS_RABBITMQ_URL ?? "amqp://guest:guest@localhost:5672";
+  if (!["localhost", "127.0.0.1"].includes(new URL(url).hostname))
+    throw new Error("Las pruebas del bus solo corren contra un RabbitMQ local.");
+  const amqp = require("amqplib");
+  let conexion;
+  try {
+    conexion = await amqp.connect(url, { timeout: 2000 });
+  } catch {
+    return null;
+  }
+  conexion.on("error", () => {});
+  try {
+    // Un canal por cola: si la cola aún no existe, RabbitMQ cierra ese canal.
+    for (const cola of ["ecuatravel.auditoria", "ecuatravel.auditoria.dlq"]) {
+      const canal = await conexion.createChannel();
+      canal.on("error", () => {});
+      await canal.checkQueue(cola).then(() => canal.purgeQueue(cola)).catch(() => {});
+      await canal.close().catch(() => {});
+    }
+  } finally {
+    await conexion.close().catch(() => {});
+  }
+  return url;
 }

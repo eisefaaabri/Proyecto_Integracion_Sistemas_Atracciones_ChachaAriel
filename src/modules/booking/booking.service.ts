@@ -214,4 +214,33 @@ export class BookingService {
     if (tipo) qb.andWhere("e.evt_tipo = :tipo", { tipo });
     return qb.getMany();
   }
+
+  // SKIP LOCKED: si hubiera dos instancias del relay, cada una toma eventos distintos.
+  tomarPendientes(limit: number, manager: EntityManager) {
+    return manager
+      .createQueryBuilder(OutboxEvento, "e")
+      .setLock("pessimistic_write")
+      .setOnLocked("skip_locked")
+      .where("e.evt_publicado_en IS NULL")
+      .orderBy("e.evt_id", "ASC")
+      .limit(limit)
+      .getMany();
+  }
+
+  async marcarPublicados(ids: number[], manager: EntityManager) {
+    if (!ids.length) return;
+    await manager
+      .createQueryBuilder()
+      .update(OutboxEvento)
+      .set({ evt_publicado_en: () => "now()" })
+      .whereInIds(ids)
+      .execute();
+  }
+
+  contarPendientes(): Promise<number> {
+    return this.eventos
+      .createQueryBuilder("e")
+      .where("e.evt_publicado_en IS NULL")
+      .getCount();
+  }
 }

@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { connect } from "amqplib";
 import { evento } from "../../common/logging/evento";
+import { urlRabbitMq } from "../../common/rabbitmq-url";
 
 export type EstadoRabbit = "UP" | "DOWN" | "NOT_CONFIGURED";
 
@@ -16,7 +17,8 @@ export class RabbitMqHealthService {
   private ultimo: { estado: EstadoRabbit; en: number } | null = null;
 
   constructor(config: ConfigService) {
-    this.url = config.get<string>("RABBITMQ_URL") || undefined;
+    const url = config.get<string>("RABBITMQ_URL");
+    this.url = url ? urlRabbitMq(url) : undefined;
   }
 
   async estado(): Promise<EstadoRabbit> {
