@@ -151,6 +151,21 @@ export class CatalogService {
     });
   }
 
+  // Atracciones vigentes (no borradas ni en borrador) por código de aeropuerto.
+  async contarPorAeropuerto(): Promise<Map<string, number>> {
+    const filas: { codigo: string; total: string }[] = await this.atracciones
+      .createQueryBuilder("a")
+      .select("a.atr_codigo_aeropuerto", "codigo")
+      .addSelect("COUNT(*)", "total")
+      .where("a.atr_eliminado_en IS NULL")
+      .andWhere("a.atr_estado <> :borrador", {
+        borrador: EstadoAtraccion.BORRADOR,
+      })
+      .groupBy("a.atr_codigo_aeropuerto")
+      .getRawMany();
+    return new Map(filas.map((f) => [f.codigo, Number(f.total)]));
+  }
+
   listarPublicadasIds(): Promise<Atraccion[]> {
     return this.atracciones.find({
       select: { atr_id: true, atr_uuid: true },

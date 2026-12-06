@@ -18,6 +18,14 @@ export class LocationService {
     });
   }
 
+  aeropuertosActivos(): Promise<Aeropuerto[]> {
+    return this.aeropuertos.find({
+      where: { aer_activo: true },
+      relations: { ciudad: { provincia: true } },
+      order: { aer_codigo: "ASC" },
+    });
+  }
+
   async nombresCiudad(ids: number[]): Promise<Map<number, string>> {
     if (!ids.length) return new Map();
     const filas = await this.ciudades.find({

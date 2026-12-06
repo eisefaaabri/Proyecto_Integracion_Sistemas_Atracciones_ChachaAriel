@@ -130,4 +130,16 @@ export async function integracion(ctx) {
     });
     return r(res, cumple(res.body, CONTRATO_RESERVA_V3).map((m) => [false, m]));
   });
+
+  await caso({ nivel: N, id: "I21", nombre: "Aeropuertos habilitados, ordenados por número de atracciones", esperado: "ACEPTADA" }, async () => {
+    const res = await http("GET", "/v2/aeropuertos");
+    const d = res.body.data ?? [];
+    const ordenado = d.every((a, i) => i === 0 || d[i - 1].atracciones >= a.atracciones);
+    return r(res, [
+      [d.length === 7, `aeropuertos: ${d.length}`],
+      [d[0]?.codigo === "UIO" && d[0]?.atracciones >= 1, `primero: ${JSON.stringify(d[0])}`],
+      [ordenado, "no está ordenado por atracciones"],
+      [d.every((a) => /^[A-Z]{3}$/.test(a.codigo) && a.ciudad && a.provincia), "código, ciudad o provincia inválidos"],
+    ]);
+  });
 }

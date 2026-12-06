@@ -13,6 +13,7 @@ import { CatalogoBookingService } from "./catalogo-booking.service";
 import { OutboxService } from "./outbox.service";
 import { EventosController } from "./eventos.controller";
 import { HealthController } from "./health.controller";
+import { AeropuertosController } from "./aeropuertos.controller";
 import { IntegracionBookingService } from "./integracion-booking.service";
 import { ReservasAppService } from "./reservas-app.service";
 import { DisponibilidadAppService } from "./disponibilidad-app.service";
@@ -58,6 +59,7 @@ import { EventBusModule } from "../event-bus/event-bus.module";
   // (ParseUUIDPipe) capturaría /atracciones/categorias, /eventos y /health.
   controllers: [
     HealthController,
+    AeropuertosController,
     CatalogoBookingController,
     EventosController,
     AtraccionesController,
